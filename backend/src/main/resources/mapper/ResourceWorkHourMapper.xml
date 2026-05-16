@@ -1,0 +1,98 @@
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.spm.mapper.ResourceWorkHourMapper">
+
+    <!-- ResourceWorkHour基础结果映射 -->
+    <resultMap id="BaseResultMap" type="com.spm.entity.ResourceWorkHour">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="project_id" property="projectId" jdbcType="BIGINT"/>
+        <result column="user_id" property="userId" jdbcType="BIGINT"/>
+        <result column="task_id" property="taskId" jdbcType="BIGINT"/>
+        <result column="work_date" property="workDate" jdbcType="DATE"/>
+        <result column="work_hours" property="workHours" jdbcType="DECIMAL"/>
+        <result column="description" property="description" jdbcType="VARCHAR"/>
+        <result column="overtime_hours" property="overtimeHours" jdbcType="DECIMAL"/>
+        <result column="deleted" property="deleted" jdbcType="TINYINT"/>
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
+        <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!-- 按工作日期分组，统计指定项目和用户的工时汇总 -->
+    <select id="selectByProjectAndUser" resultType="java.util.Map">
+        SELECT wh.work_date        AS workDate,
+               SUM(wh.work_hours)  AS totalHours,
+               SUM(wh.overtime_hours) AS totalOvertimeHours
+        FROM resource_work_hour wh
+        WHERE wh.deleted = 0
+          AND wh.project_id = #{projectId}
+          AND wh.user_id = #{userId}
+          <if test="startDate != null">
+              AND wh.work_date >= #{startDate}
+          </if>
+          <if test="endDate != null">
+              AND wh.work_date &lt;= #{endDate}
+          </if>
+        GROUP BY wh.work_date
+        ORDER BY wh.work_date ASC
+    </select>
+
+    <!-- 月报: 按月份汇总项目统计数据 -->
+    <select id="selectMonthlyReport" resultType="java.util.Map">
+        SELECT DATE_FORMAT(wh.work_date, '%Y-%m')   AS month,
+               SUM(wh.work_hours)                    AS totalHours,
+               SUM(wh.overtime_hours)                AS totalOvertimeHours,
+               COUNT(DISTINCT wh.user_id)            AS userCount,
+               COUNT(DISTINCT wh.work_date)          AS workDayCount
+        FROM resource_work_hour wh
+        WHERE wh.deleted = 0
+          AND wh.project_id = #{projectId}
+          <if test="year != null">
+              AND YEAR(wh.work_date) = #{year}
+          </if>
+          <if test="startDate != null">
+              AND wh.work_date >= #{startDate}
+          </if>
+          <if test="endDate != null">
+              AND wh.work_date &lt;= #{endDate}
+          </if>
+        GROUP BY DATE_FORMAT(wh.work_date, '%Y-%m')
+        ORDER BY month ASC
+    </select>
+
+    <!-- 带用户和任务名称的工时明细记录 -->
+    <select id="selectWorkHourList" resultType="java.util.Map">
+        SELECT wh.id,
+               wh.project_id        AS projectId,
+               wh.user_id           AS userId,
+               wh.task_id           AS taskId,
+               wh.work_date         AS workDate,
+               wh.work_hours        AS workHours,
+               wh.overtime_hours    AS overtimeHours,
+               wh.description,
+               wh.create_time       AS createTime,
+               u.real_name          AS userName,
+               t.task_name          AS taskName
+        FROM resource_work_hour wh
+                 LEFT JOIN sys_user u ON wh.user_id = u.id AND u.deleted = 0
+                 LEFT JOIN task t ON wh.task_id = t.id AND t.deleted = 0
+        WHERE wh.deleted = 0
+          AND wh.project_id = #{projectId}
+        <if test="userId != null">
+            AND wh.user_id = #{userId}
+        </if>
+        ORDER BY wh.work_date DESC, wh.create_time DESC
+    </select>
+
+    <!-- 按任务ID汇总工时 (用于自动计算任务进度) -->
+    <select id="selectSumByTaskIds" resultType="java.util.Map">
+        SELECT wh.task_id AS taskId,
+               SUM(wh.work_hours) AS totalHours
+        FROM resource_work_hour wh
+        WHERE wh.deleted = 0
+          AND wh.task_id IN
+          <foreach item="taskId" collection="list" open="(" separator="," close=")">
+              #{taskId}
+          </foreach>
+        GROUP BY wh.task_id
+    </select>
+
+</mapper>

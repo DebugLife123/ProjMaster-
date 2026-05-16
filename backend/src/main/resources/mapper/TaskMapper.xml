@@ -1,0 +1,119 @@
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.spm.mapper.TaskMapper">
+
+    <!-- Task基础结果映射 -->
+    <resultMap id="BaseResultMap" type="com.spm.entity.Task">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="project_id" property="projectId" jdbcType="BIGINT"/>
+        <result column="task_name" property="taskName" jdbcType="VARCHAR"/>
+        <result column="description" property="description" jdbcType="VARCHAR"/>
+        <result column="status" property="status" jdbcType="TINYINT"/>
+        <result column="priority" property="priority" jdbcType="VARCHAR"/>
+        <result column="type" property="type" jdbcType="VARCHAR"/>
+        <result column="assignee_id" property="assigneeId" jdbcType="BIGINT"/>
+        <result column="reporter_id" property="reporterId" jdbcType="BIGINT"/>
+        <result column="parent_id" property="parentId" jdbcType="BIGINT"/>
+        <result column="plan_start_date" property="planStartDate" jdbcType="DATE"/>
+        <result column="plan_end_date" property="planEndDate" jdbcType="DATE"/>
+        <result column="actual_start_date" property="actualStartDate" jdbcType="TIMESTAMP"/>
+        <result column="actual_end_date" property="actualEndDate" jdbcType="TIMESTAMP"/>
+        <result column="estimated_hours" property="estimatedHours" jdbcType="DECIMAL"/>
+        <result column="actual_hours" property="actualHours" jdbcType="DECIMAL"/>
+        <result column="progress" property="progress" jdbcType="TINYINT"/>
+        <result column="sort" property="sort" jdbcType="INTEGER"/>
+        <result column="task_code" property="taskCode" jdbcType="VARCHAR"/>
+        <result column="wbs_code" property="wbsCode" jdbcType="VARCHAR"/>
+        <result column="deleted" property="deleted" jdbcType="TINYINT"/>
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
+        <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!-- 带负责人和报告人名称的结果映射 -->
+    <resultMap id="UserResultMap" type="com.spm.entity.Task" extends="BaseResultMap">
+        <result column="assignee_name" property="assigneeName" jdbcType="VARCHAR"/>
+        <result column="reporter_name" property="reporterName" jdbcType="VARCHAR"/>
+        <result column="project_name" property="projectName" jdbcType="VARCHAR"/>
+    </resultMap>
+
+    <!-- 带用户名称和过滤条件的分页查询 -->
+    <select id="selectPageWithUser" resultMap="UserResultMap">
+        SELECT t.*,
+               au.real_name  AS assignee_name,
+               ru.real_name  AS reporter_name,
+               p.project_name AS project_name
+        FROM task t
+                 LEFT JOIN sys_user au ON t.assignee_id = au.id AND au.deleted = 0
+                 LEFT JOIN sys_user ru ON t.reporter_id = ru.id AND ru.deleted = 0
+                 LEFT JOIN project p ON t.project_id = p.id AND p.deleted = 0
+        WHERE t.deleted = 0
+          <if test="projectId != null">
+              AND t.project_id = #{projectId}
+          </if>
+          <if test="status != null">
+              AND t.status = #{status}
+          </if>
+          <if test="priority != null">
+              AND t.priority = #{priority}
+          </if>
+          <if test="assigneeId != null">
+              AND t.assignee_id = #{assigneeId}
+          </if>
+          <if test="keyword != null and keyword != ''">
+              AND t.task_name LIKE CONCAT('%', #{keyword}, '%')
+          </if>
+        ORDER BY t.sort ASC, t.create_time DESC
+    </select>
+
+    <!-- 获取项目的所有任务 (用于甘特图) -->
+    <select id="selectByProjectId" resultMap="UserResultMap">
+        SELECT t.*,
+               au.real_name  AS assignee_name,
+               ru.real_name  AS reporter_name,
+               p.project_name AS project_name
+        FROM task t
+                 LEFT JOIN sys_user au ON t.assignee_id = au.id AND au.deleted = 0
+                 LEFT JOIN sys_user ru ON t.reporter_id = ru.id AND ru.deleted = 0
+                 LEFT JOIN project p ON t.project_id = p.id AND p.deleted = 0
+        WHERE t.deleted = 0
+          AND t.project_id = #{projectId}
+        ORDER BY t.sort ASC, t.plan_start_date ASC
+    </select>
+
+    <!-- 任务统计: 按状态分组统计任务数量 -->
+    <select id="selectTaskStats" resultType="java.util.Map">
+        SELECT t.status            AS status,
+               COUNT(t.id)         AS total
+        FROM task t
+                 INNER JOIN project p ON t.project_id = p.id AND p.deleted = 0
+        WHERE t.deleted = 0
+          <if test="projectId != null">
+              AND t.project_id = #{projectId}
+          </if>
+        GROUP BY t.status
+        ORDER BY t.status ASC
+    </select>
+
+    <!-- 逾期任务: 超过计划结束日期且未完成 (状态 != 4) -->
+    <select id="selectOverdueTasks" resultMap="UserResultMap">
+        SELECT t.*,
+               au.real_name  AS assignee_name,
+               ru.real_name  AS reporter_name,
+               p.project_name AS project_name
+        FROM task t
+                 LEFT JOIN sys_user au ON t.assignee_id = au.id AND au.deleted = 0
+                 LEFT JOIN sys_user ru ON t.reporter_id = ru.id AND ru.deleted = 0
+                 LEFT JOIN project p ON t.project_id = p.id AND p.deleted = 0
+        WHERE t.deleted = 0
+          AND t.plan_end_date IS NOT NULL
+          AND t.plan_end_date &lt; NOW()
+          AND t.status != 4
+          <if test="projectId != null">
+              AND t.project_id = #{projectId}
+          </if>
+          <if test="assigneeId != null">
+              AND t.assignee_id = #{assigneeId}
+          </if>
+        ORDER BY t.plan_end_date ASC
+    </select>
+
+</mapper>

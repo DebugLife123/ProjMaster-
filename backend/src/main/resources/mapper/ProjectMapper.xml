@@ -1,0 +1,60 @@
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.spm.mapper.ProjectMapper">
+
+    <!-- Project基础结果映射 -->
+    <resultMap id="BaseResultMap" type="com.spm.entity.Project">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="project_name" property="projectName" jdbcType="VARCHAR"/>
+        <result column="project_code" property="projectCode" jdbcType="VARCHAR"/>
+        <result column="description" property="description" jdbcType="VARCHAR"/>
+        <result column="project_type" property="projectType" jdbcType="VARCHAR"/>
+        <result column="status" property="status" jdbcType="TINYINT"/>
+        <result column="priority" property="priority" jdbcType="VARCHAR"/>
+        <result column="manager_id" property="managerId" jdbcType="BIGINT"/>
+        <result column="start_date" property="startDate" jdbcType="DATE"/>
+        <result column="end_date" property="endDate" jdbcType="DATE"/>
+        <result column="actual_end_date" property="actualEndDate" jdbcType="DATE"/>
+        <result column="budget" property="budget" jdbcType="DECIMAL"/>
+        <result column="deleted" property="deleted" jdbcType="TINYINT"/>
+        <result column="create_by" property="createBy" jdbcType="BIGINT"/>
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
+        <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!-- 带项目经理名称的结果映射 -->
+    <resultMap id="ManagerResultMap" type="com.spm.entity.Project" extends="BaseResultMap">
+        <result column="manager_name" property="managerName" jdbcType="VARCHAR"/>
+    </resultMap>
+
+    <!-- 带项目经理名称和过滤条件的分页查询 -->
+    <select id="selectPageWithManager" resultMap="ManagerResultMap">
+        SELECT p.*,
+               u.real_name AS manager_name
+        FROM project p
+                 LEFT JOIN sys_user u ON p.manager_id = u.id AND u.deleted = 0
+        WHERE p.deleted = 0
+          <if test="status != null">
+              AND p.status = #{status}
+          </if>
+          <if test="type != null and type != ''">
+              AND p.project_type = #{type}
+          </if>
+          <if test="keyword != null and keyword != ''">
+              AND (p.project_name LIKE CONCAT('%', #{keyword}, '%')
+                OR p.project_code LIKE CONCAT('%', #{keyword}, '%')
+                OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+          </if>
+        ORDER BY p.create_time DESC
+    </select>
+
+    <!-- 仪表盘统计: 按状态分组统计项目数量 -->
+    <select id="selectDashboardStats" resultType="java.util.Map">
+        SELECT p.status            AS status,
+               COUNT(p.id)         AS total
+        FROM project p
+        WHERE p.deleted = 0
+        GROUP BY p.status
+        ORDER BY p.status ASC
+    </select>
+
+</mapper>

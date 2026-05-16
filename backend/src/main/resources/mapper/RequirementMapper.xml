@@ -1,0 +1,73 @@
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.spm.mapper.RequirementMapper">
+
+    <!-- Requirement基础结果映射 -->
+    <resultMap id="BaseResultMap" type="com.spm.entity.Requirement">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="project_id" property="projectId" jdbcType="BIGINT"/>
+        <result column="req_code" property="reqCode" jdbcType="VARCHAR"/>
+        <result column="title" property="title" jdbcType="VARCHAR"/>
+        <result column="description" property="description" jdbcType="VARCHAR"/>
+        <result column="category" property="category" jdbcType="VARCHAR"/>
+        <result column="priority" property="priority" jdbcType="VARCHAR"/>
+        <result column="status" property="status" jdbcType="TINYINT"/>
+        <result column="version" property="version" jdbcType="VARCHAR"/>
+        <result column="source" property="source" jdbcType="VARCHAR"/>
+        <result column="proposer_id" property="proposerId" jdbcType="BIGINT"/>
+        <result column="assignee_id" property="assigneeId" jdbcType="BIGINT"/>
+        <result column="reviewer_id" property="reviewerId" jdbcType="BIGINT"/>
+        <result column="review_result" property="reviewResult" jdbcType="TINYINT"/>
+        <result column="review_comment" property="reviewComment" jdbcType="VARCHAR"/>
+        <result column="deleted" property="deleted" jdbcType="TINYINT"/>
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
+        <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!-- 带关联实体名称的结果映射 -->
+    <resultMap id="RelationsResultMap" type="com.spm.entity.Requirement" extends="BaseResultMap">
+        <result column="assignee_name" property="assigneeName" jdbcType="VARCHAR"/>
+        <result column="proposer_name" property="proposerName" jdbcType="VARCHAR"/>
+        <result column="project_name" property="projectName" jdbcType="VARCHAR"/>
+    </resultMap>
+
+    <!-- 带过滤条件和关联用户/项目名称的分页查询 -->
+    <select id="selectPageWithRelations" resultMap="RelationsResultMap">
+        SELECT r.*,
+               au.real_name        AS assignee_name,
+               pu.real_name        AS proposer_name,
+               p.project_name      AS project_name
+        FROM requirement r
+                 LEFT JOIN sys_user au ON r.assignee_id = au.id AND au.deleted = 0
+                 LEFT JOIN sys_user pu ON r.proposer_id = pu.id AND pu.deleted = 0
+                 LEFT JOIN project p ON r.project_id = p.id AND p.deleted = 0
+        WHERE r.deleted = 0
+          <if test="projectId != null">
+              AND r.project_id = #{projectId}
+          </if>
+          <if test="status != null">
+              AND r.status = #{status}
+          </if>
+          <if test="priority != null">
+              AND r.priority = #{priority}
+          </if>
+          <if test="assigneeId != null">
+              AND r.assignee_id = #{assigneeId}
+          </if>
+          <if test="keyword != null and keyword != ''">
+              AND r.title LIKE CONCAT('%', #{keyword}, '%')
+          </if>
+        ORDER BY r.create_time DESC
+    </select>
+
+    <!-- 按项目统计: 按状态分组统计需求数量 -->
+    <select id="selectStatsByProject" resultType="java.util.Map">
+        SELECT r.status            AS status,
+               COUNT(r.id)         AS total
+        FROM requirement r
+        WHERE r.deleted = 0
+          AND r.project_id = #{projectId}
+        GROUP BY r.status
+        ORDER BY r.status ASC
+    </select>
+
+</mapper>

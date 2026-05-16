@@ -1,0 +1,80 @@
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.spm.mapper.DefectMapper">
+
+    <!-- Defect基础结果映射 -->
+    <resultMap id="BaseResultMap" type="com.spm.entity.Defect">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="project_id" property="projectId" jdbcType="BIGINT"/>
+        <result column="defect_code" property="defectCode" jdbcType="VARCHAR"/>
+        <result column="title" property="title" jdbcType="VARCHAR"/>
+        <result column="description" property="description" jdbcType="VARCHAR"/>
+        <result column="severity" property="severity" jdbcType="VARCHAR"/>
+        <result column="priority" property="priority" jdbcType="VARCHAR"/>
+        <result column="status" property="status" jdbcType="TINYINT"/>
+        <result column="type" property="type" jdbcType="VARCHAR"/>
+        <result column="submitter_id" property="submitterId" jdbcType="BIGINT"/>
+        <result column="assignee_id" property="assigneeId" jdbcType="BIGINT"/>
+        <result column="verifier_id" property="verifierId" jdbcType="BIGINT"/>
+        <result column="found_version" property="foundVersion" jdbcType="VARCHAR"/>
+        <result column="fixed_version" property="fixedVersion" jdbcType="VARCHAR"/>
+        <result column="happen_module" property="happenModule" jdbcType="VARCHAR"/>
+        <result column="root_cause" property="rootCause" jdbcType="VARCHAR"/>
+        <result column="solution" property="solution" jdbcType="VARCHAR"/>
+        <result column="deleted" property="deleted" jdbcType="TINYINT"/>
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
+        <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!-- 带关联实体名称的结果映射 -->
+    <resultMap id="RelationsResultMap" type="com.spm.entity.Defect" extends="BaseResultMap">
+        <result column="assignee_name" property="assigneeName" jdbcType="VARCHAR"/>
+        <result column="submitter_name" property="submitterName" jdbcType="VARCHAR"/>
+        <result column="project_name" property="projectName" jdbcType="VARCHAR"/>
+    </resultMap>
+
+    <!-- 带过滤条件和关联用户/项目名称的分页查询 -->
+    <select id="selectPageWithRelations" resultMap="RelationsResultMap">
+        SELECT d.*,
+               au.real_name        AS assignee_name,
+               su.real_name        AS submitter_name,
+               p.project_name      AS project_name
+        FROM defect d
+                 LEFT JOIN sys_user au ON d.assignee_id = au.id AND au.deleted = 0
+                 LEFT JOIN sys_user su ON d.submitter_id = su.id AND su.deleted = 0
+                 LEFT JOIN project p ON d.project_id = p.id AND p.deleted = 0
+        WHERE d.deleted = 0
+          <if test="projectId != null">
+              AND d.project_id = #{projectId}
+          </if>
+          <if test="status != null">
+              AND d.status = #{status}
+          </if>
+          <if test="severity != null">
+              AND d.severity = #{severity}
+          </if>
+          <if test="priority != null">
+              AND d.priority = #{priority}
+          </if>
+          <if test="assigneeId != null">
+              AND d.assignee_id = #{assigneeId}
+          </if>
+          <if test="keyword != null and keyword != ''">
+              AND (d.title LIKE CONCAT('%', #{keyword}, '%')
+                OR d.description LIKE CONCAT('%', #{keyword}, '%'))
+          </if>
+        ORDER BY d.create_time DESC
+    </select>
+
+    <!-- 按项目统计: 按严重程度和状态分组统计缺陷数量 -->
+    <select id="selectStatsByProject" resultType="java.util.Map">
+        SELECT d.severity          AS severity,
+               d.status            AS status,
+               COUNT(d.id)         AS total
+        FROM defect d
+        WHERE d.deleted = 0
+          AND d.project_id = #{projectId}
+        GROUP BY d.severity, d.status
+        ORDER BY d.severity ASC, d.status ASC
+    </select>
+
+</mapper>

@@ -1,0 +1,43 @@
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.spm.mapper.OperationLogMapper">
+
+    <!-- OperationLog基础结果映射 -->
+    <resultMap id="BaseResultMap" type="com.spm.entity.OperationLog">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="user_id" property="userId" jdbcType="BIGINT"/>
+        <result column="username" property="username" jdbcType="VARCHAR"/>
+        <result column="module" property="module" jdbcType="VARCHAR"/>
+        <result column="operation" property="operation" jdbcType="VARCHAR"/>
+        <result column="method" property="method" jdbcType="VARCHAR"/>
+        <result column="request_params" property="requestParams" jdbcType="VARCHAR"/>
+        <result column="response_result" property="responseResult" jdbcType="VARCHAR"/>
+        <result column="ip" property="ip" jdbcType="VARCHAR"/>
+        <result column="duration" property="duration" jdbcType="BIGINT"/>
+        <result column="status" property="status" jdbcType="TINYINT"/>
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!-- 带用户名和模块过滤的分页查询 -->
+    <select id="selectPageWithFilter" resultMap="BaseResultMap">
+        SELECT ol.*
+        FROM operation_log ol
+        WHERE 1=1
+          <if test="username != null and username != ''">
+              AND ol.username LIKE CONCAT('%', #{username}, '%')
+          </if>
+          <if test="module != null and module != ''">
+              AND ol.module = #{module}
+          </if>
+          <if test="status != null">
+              AND ol.status = #{status}
+          </if>
+          <if test="startDate != null">
+              AND ol.create_time >= #{startDate}
+          </if>
+          <if test="endDate != null">
+              AND ol.create_time &lt;= #{endDate}
+          </if>
+        ORDER BY ol.create_time DESC
+    </select>
+
+</mapper>
