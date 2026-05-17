@@ -261,6 +261,7 @@ CREATE TABLE IF NOT EXISTS project_budget (
     planned_amount DECIMAL(15,2) DEFAULT 0 COMMENT '计划金额',
     actual_amount DECIMAL(15,2) DEFAULT 0 COMMENT '实际金额',
     description TEXT COMMENT '描述',
+    approval_file_id BIGINT COMMENT '审批文件ID（关联file_record表）',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     deleted TINYINT DEFAULT 0,

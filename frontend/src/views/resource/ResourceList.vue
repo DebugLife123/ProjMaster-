@@ -186,7 +186,21 @@
                   </span>
                 </template>
               </el-table-column>
-              <el-table-column prop="description" label="描述" min-width="180" show-overflow-tooltip />
+              <el-table-column prop="description" label="描述" min-width="160" show-overflow-tooltip />
+              <el-table-column label="审批文件" width="160" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <a
+                    v-if="row.approvalFileName"
+                    href="javascript:void(0)"
+                    class="file-link"
+                    @click="downloadBudgetFile(row)"
+                  >
+                    <el-icon><Document /></el-icon>
+                    {{ row.approvalFileName }}
+                  </a>
+                  <span v-else class="text-muted">-</span>
+                </template>
+              </el-table-column>
               <el-table-column label="操作" width="100" fixed="right" align="center">
                 <template #default="{ row }">
                   <el-button type="warning" link size="small" @click="openBudgetDialog(true, row)">
@@ -302,8 +316,9 @@
     <el-dialog
       v-model="budgetDialogVisible"
       :title="budgetIsEdit ? '编辑预算' : '设置预算'"
-      width="500px"
+      width="540px"
       :close-on-click-modal="false"
+      @closed="resetBudgetDialog"
     >
       <el-form
         ref="budgetFormRef"
@@ -343,10 +358,36 @@
             placeholder="请输入描述"
           />
         </el-form-item>
+        <el-form-item label="审批文件" prop="approvalFileId" required>
+          <div class="approval-upload">
+            <el-upload
+              ref="budgetUploadRef"
+              :auto-upload="false"
+              :limit="1"
+              :on-change="handleBudgetFileChange"
+              :on-exceed="handleBudgetFileExceed"
+              :on-remove="handleBudgetFileRemove"
+              :file-list="budgetFileList"
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.png,.zip"
+            >
+              <el-button type="primary" plain size="small">
+                <el-icon><Upload /></el-icon>
+                选择文件
+              </el-button>
+              <template #tip>
+                <div class="el-upload__tip">支持 PDF/Word/Excel/图片/ZIP，必传</div>
+              </template>
+            </el-upload>
+            <div v-if="budgetForm.approvalFileName && !pendingBudgetFile" class="current-file">
+              <el-icon><Document /></el-icon>
+              <span>{{ budgetForm.approvalFileName }}</span>
+            </div>
+          </div>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="budgetDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleBudgetSubmit">
+        <el-button type="primary" :loading="submitting || budgetUploading" @click="handleBudgetSubmit">
           {{ budgetIsEdit ? '保存' : '设置' }}
         </el-button>
       </template>
@@ -357,7 +398,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
+import { Plus, Upload, Document } from '@element-plus/icons-vue'
 import { getProjects, getProjectMemberUsers } from '@/api/project'
 import { getProjectTasks } from '@/api/task'
 import {
@@ -369,6 +410,7 @@ import {
   updateBudget,
   getBudgets
 } from '@/api/resource'
+import { uploadSharedFile, deleteFile, getDownloadUrl } from '@/api/file'
 
 // ====================== 状态 ======================
 
@@ -475,31 +517,109 @@ const budgetDialogVisible = ref(false)
 const budgetIsEdit = ref(false)
 const budgetEditId = ref(null)
 const budgetFormRef = ref(null)
+const budgetUploadRef = ref(null)
+const budgetUploading = ref(false)
+const pendingBudgetFile = ref(null)
+const budgetFileList = ref([])
 const budgetForm = reactive({
   budgetType: '',
   plannedAmount: 0,
   actualAmount: 0,
-  description: ''
+  description: '',
+  approvalFileId: null,
+  approvalFileName: ''
 })
 const budgetRules = {
   budgetType: [{ required: true, message: '请选择预算类型', trigger: 'change' }],
   plannedAmount: [{ required: true, message: '请输入计划金额', trigger: 'blur' }]
 }
 
+const handleBudgetFileChange = async (file) => {
+  budgetUploading.value = true
+  try {
+    const fd = new FormData()
+    fd.append('file', file.raw)
+    fd.append('description', '预算审批文件')
+    const res = await uploadSharedFile(fd)
+    if (res.data && res.data.id) {
+      if (budgetForm.approvalFileId) {
+        try { await deleteFile(budgetForm.approvalFileId) } catch {}
+      }
+      budgetForm.approvalFileId = res.data.id
+      budgetForm.approvalFileName = res.data.originalName
+      pendingBudgetFile.value = null
+      budgetFileList.value = [{ name: file.name }]
+      ElMessage.success('文件已上传')
+    }
+  } catch (err) {
+    ElMessage.error('文件上传失败')
+    budgetFileList.value = []
+  } finally {
+    budgetUploading.value = false
+  }
+}
+
+const handleBudgetFileExceed = () => {
+  ElMessage.warning('只能上传一个文件，请先移除当前文件')
+}
+
+const handleBudgetFileRemove = async () => {
+  if (budgetForm.approvalFileId) {
+    try { await deleteFile(budgetForm.approvalFileId) } catch {}
+  }
+  budgetForm.approvalFileId = null
+  budgetForm.approvalFileName = ''
+  pendingBudgetFile.value = null
+  budgetFileList.value = []
+}
+
+const downloadBudgetFile = (row) => {
+  if (!row.approvalFileId) return
+  const token = localStorage.getItem('token')
+  const url = getDownloadUrl(row.approvalFileId)
+  fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+    .then(res => res.blob())
+    .then(blob => {
+      const blobUrl = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = blobUrl
+      a.download = row.approvalFileName || '审批文件'
+      a.click()
+      URL.revokeObjectURL(blobUrl)
+    })
+    .catch(() => ElMessage.error('下载失败'))
+}
+
+const resetBudgetDialog = () => {
+  pendingBudgetFile.value = null
+  budgetFileList.value = []
+  budgetUploadRef.value?.clearFiles()
+}
+
 const openBudgetDialog = (isEdit, row) => {
   budgetIsEdit.value = isEdit
+  pendingBudgetFile.value = null
+  budgetFileList.value = []
+  budgetUploadRef.value?.clearFiles()
   if (isEdit && row) {
     budgetEditId.value = row.id
     budgetForm.budgetType = row.budgetType
     budgetForm.plannedAmount = row.plannedAmount
     budgetForm.actualAmount = row.actualAmount || 0
     budgetForm.description = row.description || ''
+    budgetForm.approvalFileId = row.approvalFileId || null
+    budgetForm.approvalFileName = row.approvalFileName || ''
+    if (row.approvalFileName) {
+      budgetFileList.value = [{ name: row.approvalFileName }]
+    }
   } else {
     budgetEditId.value = null
     budgetForm.budgetType = ''
     budgetForm.plannedAmount = 0
     budgetForm.actualAmount = 0
     budgetForm.description = ''
+    budgetForm.approvalFileId = null
+    budgetForm.approvalFileName = ''
   }
   budgetDialogVisible.value = true
 }
@@ -508,19 +628,31 @@ const handleBudgetSubmit = async () => {
   const valid = await budgetFormRef.value.validate().catch(() => false)
   if (!valid) return
 
+  if (!budgetForm.approvalFileId) {
+    ElMessage.warning('请上传审批文件')
+    return
+  }
+
   submitting.value = true
   try {
+    const payload = {
+      budgetType: budgetForm.budgetType,
+      plannedAmount: budgetForm.plannedAmount,
+      actualAmount: budgetForm.actualAmount,
+      description: budgetForm.description,
+      approvalFileId: budgetForm.approvalFileId
+    }
     if (budgetIsEdit.value) {
-      await updateBudget(budgetEditId.value, { ...budgetForm })
+      await updateBudget(budgetEditId.value, payload)
       ElMessage.success('预算更新成功')
     } else {
-      await setBudget({ ...budgetForm, projectId: selectedProjectId.value })
+      await setBudget({ ...payload, projectId: selectedProjectId.value })
       ElMessage.success('预算设置成功')
     }
     budgetDialogVisible.value = false
     fetchBudgets()
   } catch (err) {
-    ElMessage.error(err.message || `更新/设置预算失败`)
+    ElMessage.error(err.message || '操作失败')
   } finally {
     submitting.value = false
   }
@@ -756,6 +888,40 @@ onMounted(() => {
 .member-hours {
   font-size: 13px;
   color: var(--el-text-color-secondary);
+}
+
+/* ---- 审批文件上传 ---- */
+.approval-upload {
+  width: 100%;
+}
+
+.current-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #606266;
+  padding: 6px 10px;
+  background: #f5f7fa;
+  border-radius: 4px;
+}
+
+.file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #409eff;
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.file-link:hover {
+  color: #66b1ff;
+}
+
+.text-muted {
+  color: #c0c4cc;
 }
 
 /* ---- 选项卡 ---- */

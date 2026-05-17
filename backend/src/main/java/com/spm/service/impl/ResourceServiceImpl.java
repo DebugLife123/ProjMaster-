@@ -3,10 +3,12 @@ package com.spm.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.spm.common.BusinessException;
 import com.spm.entity.Project;
+import com.spm.entity.FileRecord;
 import com.spm.entity.ProjectBudget;
 import com.spm.entity.ResourceWorkHour;
 import com.spm.entity.SysUser;
 import com.spm.entity.Task;
+import com.spm.mapper.FileRecordMapper;
 import com.spm.mapper.ProjectBudgetMapper;
 import com.spm.mapper.ProjectMapper;
 import com.spm.mapper.ResourceWorkHourMapper;
@@ -30,6 +32,7 @@ public class ResourceServiceImpl implements ResourceService {
 
     private final ResourceWorkHourMapper workHourMapper;
     private final ProjectBudgetMapper budgetMapper;
+    private final FileRecordMapper fileRecordMapper;
     private final SysUserMapper sysUserMapper;
     private final TaskMapper taskMapper;
     private final ProjectMapper projectMapper;
@@ -147,13 +150,6 @@ public class ResourceServiceImpl implements ResourceService {
         if (budget.getActualAmount() == null) {
             budget.setActualAmount(BigDecimal.ZERO);
         }
-        // 检查是否已存在预算记录，防止重复
-        LambdaQueryWrapper<ProjectBudget> checkWrapper = new LambdaQueryWrapper<>();
-        checkWrapper.eq(ProjectBudget::getProjectId, budget.getProjectId())
-                .eq(budget.getBudgetType() != null, ProjectBudget::getBudgetType, budget.getBudgetType());
-        if (budgetMapper.selectCount(checkWrapper) > 0) {
-            throw new BusinessException("budget already exists for this project and type");
-        }
         budgetMapper.insert(budget);
     }
 
@@ -172,7 +168,16 @@ public class ResourceServiceImpl implements ResourceService {
     public List<ProjectBudget> getBudgets(Long projectId) {
         LambdaQueryWrapper<ProjectBudget> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ProjectBudget::getProjectId, projectId);
-        return budgetMapper.selectList(wrapper);
+        List<ProjectBudget> budgets = budgetMapper.selectList(wrapper);
+        for (ProjectBudget b : budgets) {
+            if (b.getApprovalFileId() != null) {
+                FileRecord file = fileRecordMapper.selectById(b.getApprovalFileId());
+                if (file != null) {
+                    b.setApprovalFileName(file.getOriginalName());
+                }
+            }
+        }
+        return budgets;
     }
 
     @Override

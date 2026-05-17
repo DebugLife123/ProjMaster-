@@ -34,6 +34,13 @@ public class ProjectBudget implements Serializable {
     /** 预算描述 */
     private String description;
 
+    /** 审批文件ID（关联file_record表） */
+    private Long approvalFileId;
+
+    /** 审批文件名称（非数据库字段） */
+    @TableField(exist = false)
+    private String approvalFileName;
+
     /** 创建时间 */
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
